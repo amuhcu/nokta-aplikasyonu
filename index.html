@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Saha Koordinat Rehberi</title>
+<meta name="claude:search" content="Telefonda açılan koordinat rehberi. Elle girilen UTM (WGS84) koordinat noktasına canlı GPS ile mesafe, yön ve pusula oku gösterir. Kayıtlı noktalar tutulur. Saha, arazi ve yürüyüş navigasyonu için sade bir araçtır.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f6f7f4;--card:#fff;--ink:#1b2320;--mute:#66726c;--line:#dde3de;--accent:#0f7a55;--accent-ink:#fff;--warn:#b4412b;--ring:#cfd8d2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101513;--card:#18201c;--ink:#e9efeb;--mute:#93a09a;--line:#27322c;--accent:#3fcf9b;--accent-ink:#06261a;--warn:#ff8a70;--ring:#2c3832}}
+:root[data-theme="dark"]{--bg:#101513;--card:#18201c;--ink:#e9efeb;--mute:#93a09a;--line:#27322c;--accent:#3fcf9b;--accent-ink:#06261a;--warn:#ff8a70;--ring:#2c3832}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+label{font-size:13px;color:var(--mute);display:block;margin-bottom:6px}
+input{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button,a.btn{flex:1;min-width:120px;font:inherit;font-weight:600;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:center;text-decoration:none;cursor:pointer}
+button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.err{color:var(--warn);font-size:14px;margin-top:8px;min-height:1em}
+select{font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row input,.row select{flex:1;min-width:0}
+.dial{display:flex;justify-content:center}
+svg{width:min(78vw,300px);height:auto}
+.big{text-align:center;font-size:40px;font-weight:700;letter-spacing:-1px}
+.sub{text-align:center;color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;font-size:14px}
+.grid div{background:var(--bg);border-radius:10px;padding:8px 10px}
+.grid b{display:block;font-size:16px}
+.pt{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.pt:first-child{border-top:0}
+.pt span{flex:1;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt small{color:var(--mute)}
+.pt button{flex:0;min-width:0;padding:6px 10px}
+</style>
+</head>
+<body>
+<main>
+<h1>📍 Saha Koordinat Rehberi</h1>
+
+<div class="card">
+  <label>Hedef koordinat: UTM, WGS84</label>
+  <div class="row" style="margin-top:0">
+    <select id="zone" aria-label="UTM bölgesi"></select>
+    <select id="hemi" aria-label="Yarımküre"><option value="N" selected>Kuzey</option><option value="S">Güney</option></select>
+  </div>
+  <div class="row">
+    <input id="east" inputmode="decimal" autocomplete="off" placeholder="Doğu (E) m" aria-label="Doğu">
+    <input id="north" inputmode="decimal" autocomplete="off" placeholder="Kuzey (N) m" aria-label="Kuzey">
+  </div>
+  <div style="font-size:12px;color:var(--mute);margin-top:6px">Doğu ve kuzey değerlerini metre olarak girin. Varsayılan: 38 Kuzey.</div>
+  <input id="name" style="margin-top:8px" placeholder="Nokta adı (isteğe bağlı)">
+  <div class="row">
+    <button class="p" id="go">Hedefi ayarla</button>
+    <button id="save">Kaydet</button>
+  </div>
+  <div class="err" id="err"></div>
+</div>
+
+<div class="card" id="nav" hidden>
+  <div class="dial">
+    <svg viewBox="-110 -110 220 220" aria-label="Pusula">
+      <circle r="100" fill="none" stroke="var(--ring)" stroke-width="2"/>
+      <circle r="60" fill="none" stroke="var(--ring)" stroke-width="1" stroke-dasharray="3 5"/>
+      <g id="north"><text y="-82" text-anchor="middle" font-size="16" font-weight="700" fill="var(--warn)">K</text>
+        <line y1="-100" y2="-92" stroke="var(--warn)" stroke-width="3"/></g>
+      <g id="arrow"><path d="M0-78 L22 18 L0 4 L-22 18 Z" fill="var(--accent)"/></g>
+      <circle r="5" fill="var(--ink)"/>
+    </svg>
+  </div>
+  <div class="big" id="dist">—</div>
+  <div class="sub" id="status">Konum bekleniyor…</div>
+  <div class="err" id="diag" style="text-align:center"></div>
+  <div class="grid">
+    <div>Yön (azimut)<b id="brg">—</b></div>
+    <div>Doğruluk<b id="acc">—</b></div>
+    <div>Kuzey/Güney<b id="dn">—</b></div>
+    <div>Doğu/Batı<b id="de">—</b></div>
+    <div style="grid-column:1/-1">Hedef (UTM WGS84)<b id="tutm">—</b></div>
+    <div style="grid-column:1/-1">Konumum (UTM WGS84)<b id="myutm">—</b></div>
+  </div>
+  <div class="row">
+    <button class="p" id="start">Konumumu başlat</button>
+    <button id="copy">Koordinatı kopyala</button>
+  </div>
+  <div class="row">
+    <a class="btn" id="gm" target="_blank" rel="noopener">Google Haritalar</a>
+    <a class="btn" id="am" target="_blank" rel="noopener">Apple Haritalar</a>
+    <a class="btn" id="ym" target="_blank" rel="noopener">Yandex</a>
+  </div>
+</div>
+
+<div class="card">
+  <label>Kayıtlı noktalar</label>
+  <div id="list"><small style="color:var(--mute)">Henüz nokta yok.</small></div>
+</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let target = null, me = null, heading = null, gpsHeading = null, watchId = null;
+const KEY = 'saha-noktalar';
+const R = 6371000, rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+
+const UB = 'CDEFGHJKLMNPQRSTUVWX';
+const W = (() => { const f = 1 / 298.257223563, n = f / (2 - f); return { n, k0: 0.9996, A: 6378137 / (1 + n) * (1 + n * n / 4 + n ** 4 / 64),
+  al: [n / 2 - 2 * n * n / 3 + 5 * n ** 3 / 16, 13 * n * n / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240],
+  be: [n / 2 - 2 * n * n / 3 + 37 * n ** 3 / 96, n * n / 48 + n ** 3 / 15, 17 * n ** 3 / 480],
+  de: [2 * n - 2 * n * n / 3 - 2 * n ** 3, 7 * n * n / 3 - 8 * n ** 3 / 5, 56 * n ** 3 / 15] }; })();
+
+function toUTM(lat, lon, zone) {
+  zone = zone || Math.floor((lon + 180) / 6) + 1;
+  const dl = rad(lon) - rad((zone - 1) * 6 - 180 + 3), p = rad(lat), q = 2 * Math.sqrt(W.n) / (1 + W.n);
+  const t = Math.sinh(Math.atanh(Math.sin(p)) - q * Math.atanh(q * Math.sin(p)));
+  const x0 = Math.atan2(t, Math.cos(dl)), e0 = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+  let xi = x0, eta = e0;
+  W.al.forEach((c, i) => { const j = 2 * (i + 1); xi += c * Math.sin(j * x0) * Math.cosh(j * e0); eta += c * Math.cos(j * x0) * Math.sinh(j * e0); });
+  return { zone, band: UB[Math.max(0, Math.min(19, Math.floor((lat + 80) / 8)))], E: 500000 + W.k0 * W.A * eta, N: (lat < 0 ? 1e7 : 0) + W.k0 * W.A * xi };
+}
+
+function fromUTM(zone, E, N, south) {
+  const x0 = (N - (south ? 1e7 : 0)) / (W.k0 * W.A), e0 = (E - 500000) / (W.k0 * W.A);
+  let xi = x0, eta = e0;
+  W.be.forEach((c, i) => { const j = 2 * (i + 1); xi -= c * Math.sin(j * x0) * Math.cosh(j * e0); eta -= c * Math.cos(j * x0) * Math.sinh(j * e0); });
+  const chi = Math.asin(Math.sin(xi) / Math.cosh(eta)); let phi = chi;
+  W.de.forEach((c, i) => { phi += c * Math.sin(2 * (i + 1) * chi); });
+  return { lat: deg(phi), lon: deg(rad((zone - 1) * 6 - 180 + 3) + Math.atan2(Math.sinh(eta), Math.cos(xi))) };
+}
+
+const fmtUTM = u => u.zone + u.band + ' ' + Math.round(u.E) + ' ' + Math.round(u.N);
+
+function parseUTM(str) {
+  const s = str.replace(/utm/ig, ' ').replace(/(\d)\s*m\b/ig, '$1').trim();
+  const m = s.match(/^(\d{1,2})\s*([C-HJ-NP-X])?[\s,;]+(\d{1,7}(?:\.\d+)?)[\s,;]+(\d{1,8}(?:\.\d+)?)$/i);
+  if (!m) return null;
+  const zone = +m[1], E = parseFloat(m[3]), N = parseFloat(m[4]);
+  if (zone < 1 || zone > 60 || E < 100000 || E > 900000 || N > 10000000) return null;
+  const south = m[2] ? 'CDEFGHJKLM'.includes(m[2].toUpperCase()) : false;
+  const p = fromUTM(zone, E, N, south);
+  return { lat: p.lat, lon: p.lon, zone };
+}
+
+function parseCoord(str) {
+  let s = str.trim();
+  if (!s) return null;
+  const u = parseUTM(s);
+  if (u) return u;
+  if (s.includes('°')) {
+    const re = /(\d+(?:[.,]\d+)?)\s*°\s*(?:(\d+(?:[.,]\d+)?)\s*['’′]\s*)?(?:(\d+(?:[.,]\d+)?)\s*["”″]\s*)?([NSEWDGBK])?/gi;
+    const out = []; let m;
+    while ((m = re.exec(s)) && out.length < 2) {
+      const n = v => parseFloat(String(v || 0).replace(',', '.'));
+      let v = n(m[1]) + n(m[2]) / 60 + n(m[3]) / 3600;
+      if (/[SWGB]/i.test(m[4] || '')) v = -v;
+      out.push(v);
+    }
+    if (out.length === 2 && Math.abs(out[0]) <= 90 && Math.abs(out[1]) <= 180) return { lat: out[0], lon: out[1] };
+    return null;
+  }
+  if (!s.includes('.') && /[;\s]/.test(s)) s = s.replace(/,/g, '.');
+  const nums = s.match(/-?\d+(?:\.\d+)?/g);
+  if (!nums || nums.length < 2) return null;
+  const lat = parseFloat(nums[0]), lon = parseFloat(nums[1]);
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { lat, lon };
+}
+
+function calc(a, b) {
+  const p1 = rad(a.lat), p2 = rad(b.lat), dl = rad(b.lon - a.lon), dp = p2 - p1;
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  const dist = 2 * R * Math.asin(Math.sqrt(h));
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  const brg = (deg(Math.atan2(y, x)) + 360) % 360;
+  return { dist, brg, dn: (b.lat - a.lat) * Math.PI / 180 * R, de: (b.lon - a.lon) * Math.PI / 180 * R * Math.cos((p1 + p2) / 2) };
+}
+
+const fmtD = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ? 2 : 1) + ' km';
+const fmtS = m => (Math.abs(m) < 1000 ? Math.round(Math.abs(m)) + ' m' : (Math.abs(m) / 1000).toFixed(2) + ' km');
+const card = b => ['K', 'KD', 'D', 'GD', 'G', 'GB', 'B', 'KB'][Math.round(b / 45) % 8];
+
+function setTarget(t) {
+  target = t;
+  $('nav').hidden = false;
+  $('tutm').textContent = fmtUTM(toUTM(t.lat, t.lon, t.zone));
+  const c = t.lat.toFixed(6) + ',' + t.lon.toFixed(6);
+  $('gm').href = 'https://www.google.com/maps/search/?api=1&query=' + c;
+  $('am').href = 'https://maps.apple.com/?ll=' + c + '&q=' + encodeURIComponent(t.name || 'Hedef');
+  $('ym').href = 'https://yandex.com.tr/harita/?pt=' + t.lon.toFixed(6) + ',' + t.lat.toFixed(6) + '&z=17&l=map';
+  render();
+}
+
+function render() {
+  if (!target) return;
+  const h = heading != null ? heading : gpsHeading;
+  $('north').setAttribute('transform', 'rotate(' + (h != null ? -h : 0) + ')');
+  if (!me) { $('arrow').setAttribute('transform', 'rotate(0)'); return; }
+  const r = calc(me, target);
+  $('myutm').textContent = fmtUTM(toUTM(me.lat, me.lon));
+  $('dist').textContent = r.dist < 3 ? 'Vardınız ✓' : fmtD(r.dist);
+  $('brg').textContent = Math.round(r.brg) + '° ' + card(r.brg);
+  $('dn').textContent = fmtS(r.dn) + (r.dn >= 0 ? ' kuzey' : ' güney');
+  $('de').textContent = fmtS(r.de) + (r.de >= 0 ? ' doğu' : ' batı');
+  $('arrow').setAttribute('transform', 'rotate(' + (h != null ? r.brg - h : r.brg) + ')');
+  $('status').textContent = h != null ? 'Ok, gittiğiniz yöne göre hedefi gösterir' : 'Pusula yok: ok kuzeye göre (üst = kuzey)';
+}
+
+function startGPS() {
+  const st = t => { $('status').textContent = t; };
+  const dg = t => { $('diag').textContent = t; };
+  dg('');
+  if (!navigator.geolocation) { st('Bu tarayıcı konumu desteklemiyor.'); return; }
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  st('Konum izni isteniyor… Çıkan pencerede “İzin ver” deyin.');
+  let got = false;
+  const ok = p => {
+    got = true; dg('');
+    me = { lat: p.coords.latitude, lon: p.coords.longitude };
+    $('acc').textContent = '±' + Math.round(p.coords.accuracy) + ' m';
+    gpsHeading = (p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 0.7) ? p.coords.heading : gpsHeading;
+    render();
+  };
+  const watch = hi => {
+    watchId = navigator.geolocation.watchPosition(ok, e => {
+      if (e.code === 3 && hi) { navigator.geolocation.clearWatch(watchId); watch(false); return; }
+      st(e.code === 1 ? 'Konum izni verilmedi.' : e.code === 2 ? 'Konum bulunamadı. Telefonun konum servisini açın.' : 'Konum zaman aşımına uğradı, açık alanda tekrar deneyin.');
+      dg('Hata kodu ' + e.code + (e.message ? ': ' + e.message : '') + (window.self !== window.top ? ' (sayfa bir çerçeve içinde açık)' : ''));
+    }, { enableHighAccuracy: hi, maximumAge: 1000, timeout: hi ? 15000 : 30000 });
+  };
+  watch(true);
+  setTimeout(() => { if (!got && !$('diag').textContent) dg('Konum hâlâ gelmedi. Telefonun konum servisi ve tarayıcının konum izni açık mı? Sayfayı Safari veya Chrome’da açmayı deneyin.'); }, 12000);
+
+  const onOri = e => {
+    if (typeof e.webkitCompassHeading === 'number') heading = e.webkitCompassHeading;
+    else if (e.absolute && e.alpha != null) heading = (360 - e.alpha) % 360;
+    render();
+  };
+  const bind = () => {
+    window.addEventListener('deviceorientationabsolute', onOri, true);
+    window.addEventListener('deviceorientation', onOri, true);
+  };
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(s => { if (s === 'granted') bind(); }).catch(() => {});
+    } else bind();
+  } catch (e) {}
+}
+
+function readStore() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
+function writeStore(a) { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} }
+
+function drawList() {
+  const a = readStore(), box = $('list');
+  if (!a.length) { box.innerHTML = '<small style="color:var(--mute)">Henüz nokta yok.</small>'; return; }
+  box.innerHTML = '';
+  a.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'pt';
+    const s = document.createElement('span');
+    s.textContent = (p.name || 'Nokta ' + (i + 1)) + ' ';
+    const sm = document.createElement('small'); sm.textContent = fmtUTM(toUTM(p.lat, p.lon, p.zone));
+    s.appendChild(sm);
+    s.onclick = () => { { const u = toUTM(p.lat, p.lon, p.zone); $('zone').value = u.zone; $('hemi').value = 'CDEFGHJKLM'.includes(u.band) ? 'S' : 'N'; $('east').value = Math.round(u.E); $('north').value = Math.round(u.N); } $('name').value = p.name || ''; setTarget(p); };
+    const x = document.createElement('button'); x.textContent = '✕';
+    x.onclick = () => { const b = readStore(); b.splice(i, 1); writeStore(b); drawList(); };
+    d.append(s, x); box.appendChild(d);
+  });
+}
+
+function getInput() {
+  const zone = +$('zone').value, south = $('hemi').value === 'S';
+  const E = parseFloat($('east').value.replace(',', '.')), N = parseFloat($('north').value.replace(',', '.'));
+  if (isNaN(E) || isNaN(N) || E < 100000 || E > 900000 || N < 0 || N > 10000000) { $('err').textContent = 'Doğu (100000–900000) ve kuzey değerlerini metre olarak girin.'; return null; }
+  const c = Object.assign(fromUTM(zone, E, N, south), { zone });
+  $('err').textContent = '';
+  c.name = $('name').value.trim();
+  return c;
+}
+
+$('go').onclick = () => { const c = getInput(); if (c) { setTarget(c); if (watchId == null) startGPS(); } };
+$('save').onclick = () => { const c = getInput(); if (!c) return; const a = readStore(); a.push(c); writeStore(a); drawList(); setTarget(c); };
+$('start').onclick = startGPS;
+$('copy').onclick = () => {
+  if (!target) return;
+  const t = fmtUTM(toUTM(target.lat, target.lon, target.zone));
+  try { navigator.clipboard.writeText(t); $('copy').textContent = 'Kopyalandı ✓'; setTimeout(() => $('copy').textContent = 'Koordinatı kopyala', 1500); } catch (e) {}
+};
+['east', 'north'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); }));
+for (let z = 1; z <= 60; z++) { const o = document.createElement('option'); o.value = z; o.textContent = 'Bölge ' + z; $('zone').appendChild(o); }
+$('zone').value = 38;
+drawList();
+</script>
+</body>
+</html>
