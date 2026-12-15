@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>Saha Koordinat Rehberi</title>
+<title>Saha Koordinat Rehberi (Esri Uydu)</title>
 <meta name="claude:search" content="Telefonda açılan koordinat rehberi. Elle girilen UTM (WGS84) koordinat noktasına canlı GPS ile mesafe, yön ve pusula oku gösterir. Kayıtlı noktalar tutulur. Saha, arazi ve yürüyüş navigasyonu için sade bir araçtır.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -24,6 +24,7 @@ button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--acc
 .err{color:var(--warn);font-size:14px;margin-top:8px;min-height:1em}
 select{font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .row input,.row select{flex:1;min-width:0}
+#map{height:300px;border-radius:12px;overflow:hidden;background:var(--bg)}
 .dial{display:flex;justify-content:center}
 svg{width:min(78vw,300px);height:auto}
 .big{text-align:center;font-size:40px;font-weight:700;letter-spacing:-1px}
@@ -62,6 +63,8 @@ svg{width:min(78vw,300px);height:auto}
 </div>
 
 <div class="card" id="nav" hidden>
+  <div id="map" hidden></div>
+  <div class="err" id="mapmsg"></div>
   <div class="dial">
     <svg viewBox="-110 -110 220 220" aria-label="Pusula">
       <circle r="100" fill="none" stroke="var(--ring)" stroke-width="2"/>
@@ -86,6 +89,8 @@ svg{width:min(78vw,300px);height:auto}
   <div class="row">
     <button class="p" id="start">Konumumu başlat</button>
     <button id="copy">Koordinatı kopyala</button>
+    <button id="fit">Haritayı sığdır</button>
+    <button id="lbl">Etiketleri aç</button>
   </div>
   <div class="row">
     <a class="btn" id="gm" target="_blank" rel="noopener">Google Haritalar</a>
@@ -192,6 +197,8 @@ function setTarget(t) {
   $('am').href = 'https://maps.apple.com/?ll=' + c + '&q=' + encodeURIComponent(t.name || 'Hedef');
   $('ym').href = 'https://yandex.com.tr/harita/?pt=' + t.lon.toFixed(6) + ',' + t.lat.toFixed(6) + '&z=17&l=map';
   render();
+  if (!mapsRequested) { mapsRequested = true; loadMaps(); }
+  updateMap(true);
 }
 
 function render() {
@@ -219,10 +226,11 @@ function startGPS() {
   let got = false;
   const ok = p => {
     got = true; dg('');
-    me = { lat: p.coords.latitude, lon: p.coords.longitude };
+    me = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
     $('acc').textContent = '±' + Math.round(p.coords.accuracy) + ' m';
     gpsHeading = (p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 0.7) ? p.coords.heading : gpsHeading;
     render();
+    if (map) { updateMap(!fitted); fitted = true; }
   };
   const watch = hi => {
     watchId = navigator.geolocation.watchPosition(ok, e => {
@@ -289,6 +297,57 @@ $('copy').onclick = () => {
   try { navigator.clipboard.writeText(t); $('copy').textContent = 'Kopyalandı ✓'; setTimeout(() => $('copy').textContent = 'Koordinatı kopyala', 1500); } catch (e) {}
 };
 ['east', 'north'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); }));
+
+// ---- Esri World Imagery uydu katmanı (Leaflet, anahtar gerekmez) ----
+const LEAFLET = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+let map = null, labels = null, mTarget = null, mMe = null, mAcc = null, mLine = null, fitted = false, mapsRequested = false;
+
+function loadMaps() {
+  $('map').hidden = false;
+  const css = document.createElement('link');
+  css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.min.css';
+  document.head.appendChild(css);
+  const s = document.createElement('script');
+  s.src = LEAFLET + 'leaflet.min.js';
+  s.onload = initMap;
+  s.onerror = () => { $('map').hidden = true; $('mapmsg').textContent = 'Harita yüklenemedi (internet yok olabilir). Pusula ekranı çalışmaya devam eder.'; };
+  document.head.appendChild(s);
+}
+
+function initMap() {
+  map = L.map('map', { maxZoom: 19 }).setView([38, 35], 5);
+  L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19,
+    attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+  }).addTo(map);
+  labels = L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
+  mAcc = L.circle([0, 0], { radius: 0, color: '#2f7bff', weight: 1, fillOpacity: 0.12 });
+  mLine = L.polyline([], { color: '#ffd400', weight: 3 }).addTo(map);
+  mTarget = L.circleMarker([0, 0], { radius: 9, color: '#ffffff', weight: 3, fillColor: '#e5342b', fillOpacity: 1 });
+  mMe = L.circleMarker([0, 0], { radius: 8, color: '#ffffff', weight: 3, fillColor: '#2f7bff', fillOpacity: 1 });
+  updateMap(true);
+}
+
+function updateMap(fit) {
+  if (!map) return;
+  map.invalidateSize();
+  const pts = [];
+  if (target) { const t = [target.lat, target.lon]; mTarget.setLatLng(t).addTo(map); pts.push(t); }
+  if (me) { const m = [me.lat, me.lon]; mAcc.setLatLng(m).setRadius(me.acc || 0).addTo(map); mMe.setLatLng(m).addTo(map); pts.push(m); }
+  mLine.setLatLngs(pts.length === 2 ? pts : []);
+  if (fit && pts.length) {
+    if (pts.length === 1) map.setView(pts[0], 17);
+    else map.fitBounds(pts, { padding: [40, 40], maxZoom: 19 });
+  }
+}
+$('fit').onclick = () => updateMap(true);
+$('lbl').onclick = () => {
+  if (!map) return;
+  if (map.hasLayer(labels)) { map.removeLayer(labels); $('lbl').textContent = 'Etiketleri aç'; }
+  else { labels.addTo(map); $('lbl').textContent = 'Etiketleri kapat'; }
+};
+
 for (let z = 1; z <= 60; z++) { const o = document.createElement('option'); o.value = z; o.textContent = 'Bölge ' + z; $('zone').appendChild(o); }
 $('zone').value = 38;
 drawList();
