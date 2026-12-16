@@ -105,6 +105,7 @@ svg{width:min(78vw,300px);height:auto}
   <label>Kayıtlı noktalar</label>
   <div id="list"><small style="color:var(--mute)">Henüz nokta yok.</small></div>
 </div>
+<div style="text-align:center;font-size:11px;color:var(--mute);padding:8px">Sürüm: Esri-3</div>
 </main>
 
 <script>
@@ -303,19 +304,20 @@ $('copy').onclick = () => {
 ['east', 'north'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); }));
 
 // ---- Esri World Imagery uydu katmanı (Leaflet, anahtar gerekmez) ----
-const LEAFLET = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+const LEAFLET = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 let map = null, labels = null, mTarget = null, mMe = null, mAcc = null, mLine = null, fitted = false, mapsRequested = false;
 
 function loadMaps() {
   $('map').hidden = false;
+  let pending = 2;
+  const done = () => { if (--pending === 0) initMap(); };
+  const fail = () => { $('map').hidden = true; $('mapmsg').textContent = 'Harita yüklenemedi (internet yok olabilir). Pusula ekranı çalışmaya devam eder.'; };
   const css = document.createElement('link');
-  css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.min.css';
+  css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.css'; css.onload = done; css.onerror = fail;
   document.head.appendChild(css);
   const s = document.createElement('script');
-  s.src = LEAFLET + 'leaflet.min.js';
-  s.onload = initMap;
-  s.onerror = () => { $('map').hidden = true; $('mapmsg').textContent = 'Harita yüklenemedi (internet yok olabilir). Pusula ekranı çalışmaya devam eder.'; };
+  s.src = LEAFLET + 'leaflet.js'; s.onload = done; s.onerror = fail;
   document.head.appendChild(s);
 }
 
