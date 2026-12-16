@@ -85,6 +85,8 @@ svg{width:min(78vw,300px);height:auto}
     <div>Doğu/Batı<b id="de">—</b></div>
     <div style="grid-column:1/-1">Hedef (UTM WGS84)<b id="tutm">—</b></div>
     <div style="grid-column:1/-1">Konumum (UTM WGS84)<b id="myutm">—</b></div>
+    <div>Hedef enlem, boylam<b id="tll" style="font-size:13px">—</b></div>
+    <div>Konumum enlem, boylam<b id="myll" style="font-size:13px">—</b></div>
   </div>
   <div class="row">
     <button class="p" id="start">Konumumu başlat</button>
@@ -192,6 +194,7 @@ function setTarget(t) {
   target = t;
   $('nav').hidden = false;
   $('tutm').textContent = fmtUTM(toUTM(t.lat, t.lon, t.zone));
+  $('tll').textContent = t.lat.toFixed(6) + ', ' + t.lon.toFixed(6);
   const c = t.lat.toFixed(6) + ',' + t.lon.toFixed(6);
   $('gm').href = 'https://www.google.com/maps/search/?api=1&query=' + c;
   $('am').href = 'https://maps.apple.com/?ll=' + c + '&q=' + encodeURIComponent(t.name || 'Hedef');
@@ -208,6 +211,7 @@ function render() {
   if (!me) { $('arrow').setAttribute('transform', 'rotate(0)'); return; }
   const r = calc(me, target);
   $('myutm').textContent = fmtUTM(toUTM(me.lat, me.lon));
+  $('myll').textContent = me.lat.toFixed(6) + ', ' + me.lon.toFixed(6);
   $('dist').textContent = r.dist < 3 ? 'Vardınız ✓' : fmtD(r.dist);
   $('brg').textContent = Math.round(r.brg) + '° ' + card(r.brg);
   $('dn').textContent = fmtS(r.dn) + (r.dn >= 0 ? ' kuzey' : ' güney');
